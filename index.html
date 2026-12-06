@@ -32,19 +32,30 @@
   <div id="onlineStatus" class="status" aria-live="polite">Connecting to online service...</div>
  <div class="section-head"><h2>Game library</h2><span class="pill">1 available</span></div>
  <div class="game-list" id="gameList">
-  <article class="game"><div class="game-icon">♫</div><div class="game-info"><h3>BPM DEFINED</h3><p>Listen to a short beat and guess its tempo.</p><div style="margin-top:8px"><span class="tag">2 PLAYERS</span></div></div><button id="openBpm">Play</button></article>
+  <article class="game"><div class="game-icon">♫</div><div class="game-info"><h3>BPM DEFINED</h3><p>Listen to a short beat and guess its tempo.</p><div style="margin-top:8px"><span class="tag">2 PLAYERS</span> <span class="tag" id="bpmRoomCount">0/2</span></div></div><button id="openBpm">Play</button></article>
  </div>
  <div class="section-head"><h2>Coming later</h2><span class="pill">More games</span></div>
  <div class="empty">The next challenges will appear here.</div>
 </section>
 <section id="roomView" class="view">
-  <div class="room-head"><button id="backHome" class="secondary back">←</button><div><div class="eyebrow">BPM DEFINED</div><strong>Online matchmaking</strong></div><div class="top-spacer"></div><span class="pill">1 vs 1</span></div>
+  <div class="room-head"><button id="backHome" class="secondary back">←</button><div><div class="eyebrow">BPM DEFINED</div><strong>Public room</strong></div><div class="top-spacer"></div><span id="roomCount" class="pill">0/2</span></div>
   <div class="card">
-   <h2 style="margin-top:0">Online rooms are not ready yet</h2>
-   <p class="muted">CLASH is connected to Firebase presence. The online room and matchmaking system is the next step.</p>
-   <div id="roomStatus" class="status">No local room or demo is available.</div>
+   <h2 style="margin-top:0">Public match room</h2>
+   <p class="muted">One shared room. The match starts when both player slots are occupied.</p>
+   <div class="players">
+    <div class="player"><div class="player-row" id="slotOne"><div class="placeholder-avatar">1</div><div><strong>Slot 1</strong><small>Waiting for player</small></div></div></div>
+    <div class="player"><div class="player-row" id="slotTwo"><div class="placeholder-avatar">2</div><div><strong>Slot 2</strong><small>Waiting for player</small></div></div></div>
+   </div>
+   <div id="roomStatus" class="status" aria-live="polite">Connecting to the public room...</div>
+   <div class="notice" id="roomNotice">The room is shared online. If you leave or disconnect, your slot becomes available to another player.</div>
+   <button id="leaveRoom" class="secondary" style="width:100%;margin-top:14px">Leave room</button>
   </div>
-</section>
+  <div class="card game-stage" id="matchReadyCard" style="margin-top:14px;display:none">
+   <div class="eyebrow">ROOM FULL</div>
+   <h2>Both players are here</h2>
+   <p class="muted">The two-player room is ready. The shared BPM round gameplay is the next implementation step.</p>
+  </div>
+ </section>
 <section id="bpmView" class="view">
   <div class="room-head"><button id="backRoom" class="secondary back">←</button><div><div class="eyebrow">BPM DEFINED</div><strong>Online match</strong></div></div>
   <div class="card"><p class="muted">Online matches will appear here when the shared room system is enabled.</p></div>
@@ -182,7 +193,7 @@ async function ensureFirebaseSession(user) {
   }
 }
 
-if (firebaseDb) watchOnlinePlayers();
+
 
 // Add the same Discord Client ID used by your working login page.
 const CLIENT_ID = "1579038705837150332";
@@ -206,8 +217,146 @@ function renderUser(){
 async function discordLogin(){if(CLIENT_ID.includes('PUT_')){throw new Error('Add your Discord Client ID in the HTML first.')}const verifier=b64(crypto.getRandomValues(new Uint8Array(32)));const state=b64(crypto.getRandomValues(new Uint8Array(24)));sessionStorage.setItem('clash_verifier',verifier);sessionStorage.setItem('clash_state',state);const challenge=b64(await sha(verifier));const p=new URLSearchParams({client_id:CLIENT_ID,redirect_uri:REDIRECT_URI,response_type:'code',scope:'identify',code_challenge:challenge,code_challenge_method:'S256',state});location.href='https://discord.com/oauth2/authorize?'+p}
 async function handleCallback(){const p=new URLSearchParams(location.search);if(p.has('error'))throw new Error(p.get('error_description')||p.get('error'));const code=p.get('code');if(!code)return;const state=p.get('state'),saved=sessionStorage.getItem('clash_state'),verifier=sessionStorage.getItem('clash_verifier');if(!state||state!==saved||!verifier)throw new Error('Authorization state check failed. Please try again.');const r=await fetch(API+'/oauth2/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:CLIENT_ID,grant_type:'authorization_code',code,redirect_uri:REDIRECT_URI,code_verifier:verifier})});const token=await r.json();if(!r.ok)throw new Error(token.error_description||'Discord token error');accessToken=token.access_token;const u=await fetch(API+'/users/@me',{headers:{Authorization:'Bearer '+accessToken}});const user=await u.json();if(!u.ok)throw new Error('Could not retrieve Discord profile');setUser(user);sessionStorage.removeItem('clash_verifier');sessionStorage.removeItem('clash_state');history.replaceState({},'',REDIRECT_URI)}
 function logout(){currentUser=null;accessToken=null;$('profileMini').classList.add('hidden');$('topLogout').classList.add('hidden');show('loginView')}
-function enterRoom(){show('roomView');$('roomStatus').textContent='Online matchmaking is not enabled yet.'}
-$('loginBtn').addEventListener('click', async () => {
+const PUBLIC_ROOM_PATH = "CLASH/rooms/BPM_DEFINED/public";
+let publicRoomRef = null;
+let publicRoomListener = null;
+let publicRoomCountRef = null;
+let publicRoomCountListener = null;
+let joinedRoomUid = null;
+let joiningRoom = false;
+
+function roomSlots(room) {
+  return room && room.slots && typeof room.slots === "object" ? room.slots : {};
+}
+
+function watchPublicRoomCount() {
+  if (!firebaseDb) return;
+  publicRoomCountRef = firebaseDb.ref(PUBLIC_ROOM_PATH).child("slots");
+  if (publicRoomCountListener) publicRoomCountRef.off("value", publicRoomCountListener);
+  publicRoomCountListener = snapshot => {
+    const slots = snapshot.val() || {};
+    const count = (slots["1"] ? 1 : 0) + (slots["2"] ? 1 : 0);
+    $("bpmRoomCount").textContent = count + "/2";
+  };
+  publicRoomCountRef.on("value", publicRoomCountListener, error => {
+    $("bpmRoomCount").textContent = "—/2";
+    console.error("Public room count error:", error);
+  });
+}
+
+function renderRoom(room) {
+  const slots = roomSlots(room);
+  const playerOne = slots["1"] || null;
+  const playerTwo = slots["2"] || null;
+  const count = (playerOne ? 1 : 0) + (playerTwo ? 1 : 0);
+  $("roomCount").textContent = count + "/2";
+  $("bpmRoomCount").textContent = count + "/2";
+  $("matchReadyCard").style.display = count === 2 ? "block" : "none";
+
+  const renderSlot = (elementId, player, slotNumber) => {
+    const el = $(elementId);
+    if (!player) {
+      el.innerHTML = '<div class="placeholder-avatar">' + slotNumber + '</div><div><strong>Slot ' + slotNumber + '</strong><small>Waiting for player</small></div>';
+      return;
+    }
+    const safeName = String(player.displayName || player.username || "Player")
+      .replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+    const avatar = String(player.avatar || "");
+    const safeAvatar = /^https:\/\/cdn\.discordapp\.com\//.test(avatar) ? avatar : "";
+    el.innerHTML = (safeAvatar
+      ? '<img src="' + safeAvatar + '" alt="">'
+      : '<div class="placeholder-avatar">' + slotNumber + '</div>') +
+      '<div><strong>' + safeName + '</strong><small>' + (player.uid === joinedRoomUid ? "You · Slot " + slotNumber : "Connected · Slot " + slotNumber) + '</small></div>';
+  };
+
+  renderSlot("slotOne", playerOne, 1);
+  renderSlot("slotTwo", playerTwo, 2);
+
+  if (count === 2) $("roomStatus").textContent = "Room full · Both players are connected.";
+  else if (count === 1) $("roomStatus").textContent = "Waiting for another player · 1/2 occupied.";
+  else $("roomStatus").textContent = "Room is empty · Waiting for players.";
+}
+
+async function enterRoom() {
+  if (joiningRoom) return;
+  joiningRoom = true;
+  show("roomView");
+  $("roomStatus").textContent = "Connecting to Firebase...";
+  $("leaveRoom").disabled = true;
+  try {
+    if (!firebaseAuth || !firebaseDb) throw new Error("Firebase is unavailable. Check the Firebase SDK and connection.");
+    if (!currentUser) throw new Error("Sign in with Discord before joining.");
+    let authUser = firebaseAuth.currentUser;
+    if (!authUser) authUser = (await firebaseAuth.signInAnonymously()).user;
+    const uid = authUser.uid;
+    joinedRoomUid = uid;
+    publicRoomRef = firebaseDb.ref(PUBLIC_ROOM_PATH);
+    const playerData = {
+      uid,
+      discordId: currentUser.id,
+      username: currentUser.username,
+      displayName: currentUser.global_name || currentUser.username,
+      avatar: currentUser.avatar || "",
+      joinedAt: firebase.database.ServerValue.TIMESTAMP
+    };
+
+    // Claim a fixed seat with an atomic transaction. Firebase rules below
+    // allow a player to claim an empty seat or update only their own seat.
+    let claimedSlot = null;
+    for (const seat of ["1", "2"]) {
+      const seatRef = publicRoomRef.child("slots").child(seat);
+      const seatResult = await seatRef.transaction(current => {
+        if (current && current.uid !== uid) return;
+        return playerData;
+      }, undefined, false);
+      if (seatResult.committed) {
+        claimedSlot = seat;
+        await seatRef.onDisconnect().remove();
+        break;
+      }
+    }
+
+    if (!claimedSlot) {
+      joinedRoomUid = null;
+      throw new Error("This public room is full. Try again when a player leaves.");
+    }
+
+    if (publicRoomListener) publicRoomRef.off("value", publicRoomListener);
+    publicRoomListener = snapshot => renderRoom(snapshot.val() || {});
+    publicRoomRef.on("value", publicRoomListener, error => {
+      $("roomStatus").textContent = "Room connection error: " + error.message;
+    });
+  } catch (error) {
+    $("roomStatus").textContent = error.message || String(error);
+    joinedRoomUid = null;
+  } finally {
+    joiningRoom = false;
+    $("leaveRoom").disabled = false;
+  }
+}
+
+async function leavePublicRoom() {
+  const uid = joinedRoomUid;
+  const ref = publicRoomRef;
+  joinedRoomUid = null;
+  if (ref && publicRoomListener) {
+    ref.off("value", publicRoomListener);
+    publicRoomListener = null;
+  }
+  if (uid && ref) {
+    try {
+      const slotRef = ref.child("slots").child(uid);
+      await slotRef.onDisconnect().cancel();
+      await slotRef.remove();
+    } catch (error) {
+      console.error("Could not leave public room cleanly:", error);
+    }
+  }
+  publicRoomRef = null;
+  renderRoom({});
+}
+
+$("loginBtn").addEventListener("click", async () => {
   const status = $('loginStatus');
   const button = $('loginBtn');
   status.textContent = "Opening Discord authorization...";
@@ -221,6 +370,7 @@ $('loginBtn').addEventListener('click', async () => {
   }
 });
 $('topLogout').onclick=async()=>{
+  await leavePublicRoom();
   try {
     if (presenceRef) await presenceRef.remove();
     await firebaseAuth.signOut();
@@ -231,12 +381,17 @@ $('topLogout').onclick=async()=>{
   show('loginView');
 };
 $('openBpm').onclick=enterRoom;
-$('backHome').onclick=()=>show('homeView');
+$('leaveRoom').onclick=async()=>{await leavePublicRoom();show('homeView')};
+$('backHome').onclick=async()=>{await leavePublicRoom();show('homeView')};
 $('backRoom').onclick=()=>show('roomView');
 
 if (firebaseAuth) {
   firebaseAuth.onAuthStateChanged(user=>{
-    if (user) ensureFirebaseSession().catch(e=>setOnlineStatus(e.message));
+    if (user) {
+      watchOnlinePlayers();
+      watchPublicRoomCount();
+      ensureFirebaseSession().catch(e=>setOnlineStatus(e.message));
+    }
   });
 }
 handleCallback().catch(e=>{
