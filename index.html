@@ -1,197 +1,93 @@
-
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Discord Login</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#17191f">
+<title>CLASH — Play together</title>
+<style>
+:root{color-scheme:dark;--bg:#17191f;--panel:#20232b;--panel2:#292d37;--line:#343945;--text:#f2f3f5;--muted:#a6adbb;--accent:#5865f2;--green:#3ba879;--red:#ed6464}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif}button,input{font:inherit}button{border:0;border-radius:9px;padding:11px 15px;background:var(--accent);color:white;font-weight:650;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}.secondary{background:var(--panel2);border:1px solid var(--line)}.quiet{background:transparent;border:1px solid var(--line)}.danger{background:#552c35}.app{max-width:920px;margin:auto;min-height:100vh;padding:0 16px 32px}.top{height:66px;display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(23,25,31,.96);z-index:5}.brand{font-size:19px;font-weight:850;letter-spacing:1.5px}.brand-mark{width:30px;height:30px;border-radius:9px;background:var(--accent);display:grid;place-items:center;font-weight:900}.top-spacer{flex:1}.profile-mini{display:flex;align-items:center;gap:9px;color:var(--muted);font-size:13px}.profile-mini img{width:30px;height:30px;border-radius:50%;object-fit:cover;background:var(--panel2)}main{padding-top:24px}.view{display:none}.view.active{display:block}.eyebrow{font-size:11px;letter-spacing:1.5px;color:#9da6ff;font-weight:800}.hero{padding:24px 0 18px}.hero h1{font-size:clamp(27px,5vw,39px);line-height:1.1;margin:8px 0}.muted{color:var(--muted)}.card{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:17px}.login-wrap{max-width:480px;margin:8vh auto}.login-wrap h1{font-size:30px;margin:10px 0}.discord-button{width:100%;margin-top:16px}.privacy{font-size:13px;color:var(--muted);background:#1b2a28;border:1px solid #29483f;border-radius:10px;padding:12px;margin-top:16px}.privacy strong{color:#b8ead6}.section-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:25px 0 12px}.section-head h2{font-size:17px;margin:0}.game-list{display:grid;gap:12px}.game{display:flex;align-items:center;gap:14px;padding:15px;background:var(--panel);border:1px solid var(--line);border-radius:14px}.game-icon{width:54px;height:54px;flex:none;border-radius:12px;background:#302f4d;display:grid;place-items:center;font-size:23px;font-weight:800}.game-info{flex:1;min-width:0}.game-info h3{margin:0 0 3px;font-size:16px}.game-info p{margin:0;color:var(--muted);font-size:13px}.tag{font-size:11px;color:#c5c9ff;background:#30345b;border-radius:20px;padding:4px 8px;white-space:nowrap}.empty{padding:25px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:13px}.room-head{display:flex;align-items:center;gap:12px;margin-bottom:16px}.back{padding:8px 11px}.players{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:16px 0}.player{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:13px;min-height:84px}.player-row{display:flex;align-items:center;gap:9px}.player img,.placeholder-avatar{width:36px;height:36px;border-radius:50%;object-fit:cover;background:var(--panel2)}.placeholder-avatar{display:grid;place-items:center;color:var(--muted);font-weight:800}.player small{display:block;color:var(--muted);margin-top:2px}.game-stage{text-align:center;padding:22px 16px}.bpm-number{font-size:48px;font-weight:850;letter-spacing:-2px;margin:12px 0}.audio-actions{display:flex;justify-content:center;gap:9px;flex-wrap:wrap;margin:14px 0}.answer-row{display:flex;gap:9px;margin-top:14px}.answer-row input{min-width:0;flex:1;background:#15171c;border:1px solid var(--line);border-radius:9px;padding:12px;color:var(--text)}.timer{font-size:13px;color:#f0c879;font-weight:700}.notice{padding:12px;border-radius:10px;background:var(--panel2);color:var(--muted);font-size:13px;margin-top:13px}.status{font-size:13px;color:var(--muted);margin-top:12px;min-height:20px}.hidden{display:none!important}.footer-note{font-size:12px;color:#818998;text-align:center;margin:28px 0 10px}.pill{border:1px solid var(--line);padding:5px 9px;border-radius:30px;color:var(--muted);font-size:12px}@media(min-width:650px){.game-list{grid-template-columns:1fr 1fr}.hero{padding-top:38px}.game{min-height:112px}}
+</style>
 </head>
 <body>
-
-<h2>Discord Login</h2>
-
-<button id="login">Login with Discord</button>
-
-<div id="profile" hidden>
-  <img id="avatar" width="100" height="100">
-  <h2 id="displayName"></h2>
-  <p id="username"></p>
-  <p id="discordId"></p>
-  <button id="logout">Logout</button>
+<div class="app">
+<header class="top"><div class="brand-mark">C</div><div class="brand">CLASH</div><div class="top-spacer"></div><div id="profileMini" class="profile-mini hidden"><img id="miniAvatar" alt=""><span id="miniName"></span></div><button id="topLogout" class="quiet hidden">Log out</button></header>
+<main>
+<section id="loginView" class="view active">
+ <div class="login-wrap card">
+  <div class="eyebrow">PLAYER IDENTITY</div><h1>Enter the arena.</h1>
+  <p class="muted">Connect your Discord account to use your profile in CLASH.</p>
+  <button id="loginBtn" class="discord-button">Continue with Discord</button>
+  <div class="privacy"><strong>Your privacy matters.</strong><br>Don't worry — CLASH will only use your Discord profile picture, display name, username and user ID to identify you in the app. We don't request access to your messages, friends or other private account information.</div>
+  <div id="loginStatus" class="status"></div>
+ </div>
+</section>
+<section id="homeView" class="view">
+ <div class="hero"><div class="eyebrow">MULTIPLAYER CHALLENGES</div><h1>Choose your challenge.</h1><div class="muted">Find an opponent. Play a round. Claim the win.</div></div>
+ <div class="section-head"><h2>Game library</h2><span class="pill">1 available</span></div>
+ <div class="game-list" id="gameList">
+  <article class="game"><div class="game-icon">♫</div><div class="game-info"><h3>BPM DEFINED</h3><p>Listen to a short beat and guess its tempo.</p><div style="margin-top:8px"><span class="tag">2 PLAYERS</span></div></div><button id="openBpm">Play</button></article>
+ </div>
+ <div class="section-head"><h2>Coming later</h2><span class="pill">More games</span></div>
+ <div class="empty">The next challenges will appear here.</div>
+</section>
+<section id="roomView" class="view">
+ <div class="room-head"><button id="backHome" class="secondary back">←</button><div><div class="eyebrow">BPM DEFINED</div><strong>Find a match</strong></div><div class="top-spacer"></div><span class="pill">1 vs 1</span></div>
+ <div class="card">
+  <div class="section-head" style="margin:0 0 10px"><h2>Waiting room</h2><span id="roomCount" class="tag">1 / 2 PLAYERS</span></div>
+  <div class="players">
+   <div class="player"><div class="player-row"><img id="roomAvatar" alt=""><div><strong id="roomName">You</strong><small>Player 1 · Ready</small></div></div></div>
+   <div class="player"><div class="player-row"><div class="placeholder-avatar">?</div><div><strong>Waiting...</strong><small>Player 2 · Empty slot</small></div></div></div>
+  </div>
+  <div class="notice">Matchmaking preview: this screen is ready for the two-player room system. Live shared rooms need the multiplayer server connection.</div>
+  <button id="demoStart" class="secondary" style="width:100%;margin-top:14px">Preview BPM round (local demo)</button>
+  <div id="roomStatus" class="status">Waiting for another player...</div>
+ </div>
+</section>
+<section id="bpmView" class="view">
+ <div class="room-head"><button id="backRoom" class="secondary back">←</button><div><div class="eyebrow">BPM DEFINED</div><strong>Tempo challenge</strong></div><div class="top-spacer"></div><span class="timer" id="timer">00:45</span></div>
+ <div class="card game-stage">
+  <div class="eyebrow">LISTEN CAREFULLY</div><h2 style="margin:7px 0">What is the BPM?</h2>
+  <p class="muted" style="margin:0">Play the generated beat as many times as you need.</p>
+  <div class="bpm-number">? <span style="font-size:17px;color:var(--muted);letter-spacing:0">BPM</span></div>
+  <div class="audio-actions"><button id="playBeat">▶ Play beat</button><button id="stopBeat" class="secondary">Stop</button><button id="newBeat" class="quiet">New beat</button></div>
+  <div class="answer-row"><input id="bpmAnswer" type="number" inputmode="numeric" min="40" max="240" placeholder="Enter BPM (40–240)"><button id="submitAnswer">Submit</button></div>
+  <div id="bpmStatus" class="status">Demo round · 45 seconds</div>
+  <div id="result" class="notice hidden"></div>
+ </div>
+ <div class="notice">Local demo: your answer is checked on this device. In the online version, both players will submit privately and results will appear when both have answered or the timer ends.</div>
+</section>
+</main>
+<div class="footer-note">CLASH · Early access prototype</div>
 </div>
-
-<p id="status">Not connected</p>
-
 <script>
+// Add the same Discord Client ID used by your working login page.
 const CLIENT_ID = "1579038705837150332";
-
-const REDIRECT_URI =
-"https://kakobek.github.io/discord/index.html";
-
+const REDIRECT_URI = location.origin + location.pathname;
 const API = "https://discord.com/api/v10";
-
+let currentUser = null, accessToken = null, audioContext = null, beatTimer = null, roundTimer = null, targetBpm = 0, secondsLeft = 45, answered = false;
 const $ = id => document.getElementById(id);
-
-function encode(bytes) {
-  return btoa(String.fromCharCode(...bytes))
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/, "");
-}
-
-async function hash(value) {
-  return new Uint8Array(
-    await crypto.subtle.digest(
-      "SHA-256",
-      new TextEncoder().encode(value)
-    )
-  );
-}
-
-async function login() {
-  const verifier = encode(
-    crypto.getRandomValues(new Uint8Array(32))
-  );
-
-  const state = encode(
-    crypto.getRandomValues(new Uint8Array(24))
-  );
-
-  const challenge = encode(await hash(verifier));
-
-  sessionStorage.setItem("discord_verifier", verifier);
-  sessionStorage.setItem("discord_state", state);
-
-  const params = new URLSearchParams({
-    client_id: CLIENT_ID,
-    redirect_uri: REDIRECT_URI,
-    response_type: "code",
-    scope: "identify",
-    code_challenge: challenge,
-    code_challenge_method: "S256",
-    state
-  });
-
-  location.href =
-    "https://discord.com/oauth2/authorize?" + params;
-}
-
-async function callback() {
-  const params = new URLSearchParams(location.search);
-
-  if (params.has("error")) {
-    throw new Error(params.get("error_description") || params.get("error"));
-  }
-
-  const code = params.get("code");
-  if (!code) return;
-
-  if (params.get("state") !==
-      sessionStorage.getItem("discord_state")) {
-    throw new Error("Invalid state");
-  }
-
-  const verifier =
-    sessionStorage.getItem("discord_verifier");
-
-  if (!verifier) throw new Error("Missing verifier");
-
-  $("status").textContent = "Connecting...";
-
-  const tokenResponse = await fetch(API + "/oauth2/token", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/x-www-form-urlencoded"
-    },
-    body: new URLSearchParams({
-      client_id: CLIENT_ID,
-      grant_type: "authorization_code",
-      code,
-      redirect_uri: REDIRECT_URI,
-      code_verifier: verifier
-    })
-  });
-
-  const token = await tokenResponse.json();
-
-  if (!tokenResponse.ok) {
-    throw new Error(token.error_description || "Token error");
-  }
-
-  const response = await fetch(API + "/users/@me", {
-    headers: {
-      Authorization: "Bearer " + token.access_token
-    }
-  });
-
-  const user = await response.json();
-
-  if (!response.ok) {
-    throw new Error("Could not get user profile");
-  }
-
-  showProfile(user);
-
-  sessionStorage.removeItem("discord_verifier");
-  sessionStorage.removeItem("discord_state");
-
-  history.replaceState({}, "", REDIRECT_URI);
-}
-
-function showProfile(user) {
-  let avatar;
-
-  if (user.avatar) {
-    const extension = user.avatar.startsWith("a_")
-      ? "gif" : "png";
-
-    avatar =
-      `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.${extension}`;
-  } else {
-    const index = Number(
-      (BigInt(user.id) >> 22n) % 6n
-    );
-
-    avatar =
-      `https://cdn.discordapp.com/embed/avatars/${index}.png`;
-  }
-
-  $("avatar").src = avatar;
-  $("avatar").alt = "Discord Avatar";
-
-  $("displayName").textContent =
-    user.global_name || user.username;
-
-  $("username").textContent =
-    "@" + user.username;
-
-  $("discordId").textContent =
-    "ID: " + user.id;
-
-  $("profile").hidden = false;
-  $("login").hidden = true;
-
-  $("status").textContent = "Connected to Discord";
-}
-
-function logout() {
-  $("profile").hidden = true;
-  $("login").hidden = false;
-  $("status").textContent = "Logged out";
-}
-
-$("login").onclick = () => {
-  login().catch(e => {
-    $("status").textContent = e.message;
-  });
-};
-
-$("logout").onclick = logout;
-
-callback().catch(e => {
-  $("status").textContent = "Error: " + e.message;
-});
+function show(view){document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));$(view).classList.add('active')}
+function b64(bytes){return btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
+async function sha(value){return new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value)))}
+function avatarUrl(user){if(user.avatar){const ext=user.avatar.startsWith('a_')?'gif':'png';return `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.${ext}?size=128`}return `https://cdn.discordapp.com/embed/avatars/${Number((BigInt(user.id)>>22n)%6n)}.png`}
+function setUser(user){currentUser={id:user.id,username:user.username,global_name:user.global_name||user.username,avatar:avatarUrl(user)};localStorage.setItem('clash_profile',JSON.stringify(currentUser));renderUser()}
+function renderUser(){if(!currentUser)return;$('profileMini').classList.remove('hidden');$('topLogout').classList.remove('hidden');$('miniAvatar').src=currentUser.avatar;$('miniName').textContent=currentUser.global_name;$('roomAvatar').src=currentUser.avatar;$('roomName').textContent=currentUser.global_name;show('homeView')}
+async function discordLogin(){if(CLIENT_ID.includes('PUT_')){throw new Error('Add your Discord Client ID in the HTML first.')}const verifier=b64(crypto.getRandomValues(new Uint8Array(32)));const state=b64(crypto.getRandomValues(new Uint8Array(24)));sessionStorage.setItem('clash_verifier',verifier);sessionStorage.setItem('clash_state',state);const challenge=b64(await sha(verifier));const p=new URLSearchParams({client_id:CLIENT_ID,redirect_uri:REDIRECT_URI,response_type:'code',scope:'identify',code_challenge:challenge,code_challenge_method:'S256',state});location.href='https://discord.com/oauth2/authorize?'+p}
+async function handleCallback(){const p=new URLSearchParams(location.search);if(p.has('error'))throw new Error(p.get('error_description')||p.get('error'));const code=p.get('code');if(!code)return;const state=p.get('state'),saved=sessionStorage.getItem('clash_state'),verifier=sessionStorage.getItem('clash_verifier');if(!state||state!==saved||!verifier)throw new Error('Authorization state check failed. Please try again.');const r=await fetch(API+'/oauth2/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:CLIENT_ID,grant_type:'authorization_code',code,redirect_uri:REDIRECT_URI,code_verifier:verifier})});const token=await r.json();if(!r.ok)throw new Error(token.error_description||'Discord token error');accessToken=token.access_token;const u=await fetch(API+'/users/@me',{headers:{Authorization:'Bearer '+accessToken}});const user=await u.json();if(!u.ok)throw new Error('Could not retrieve Discord profile');setUser(user);sessionStorage.removeItem('clash_verifier');sessionStorage.removeItem('clash_state');history.replaceState({},'',REDIRECT_URI)}
+function logout(){currentUser=null;accessToken=null;localStorage.removeItem('clash_profile');$('profileMini').classList.add('hidden');$('topLogout').classList.add('hidden');show('loginView')}
+function enterRoom(){show('roomView');$('roomStatus').textContent='Waiting for another player...'}
+function startRound(){show('bpmView');newBeat();answered=false;secondsLeft=45;$('timer').textContent='00:45';$('bpmAnswer').disabled=false;$('submitAnswer').disabled=false;$('result').classList.add('hidden');$('bpmStatus').textContent='Local demo round · 45 seconds';clearInterval(roundTimer);roundTimer=setInterval(()=>{secondsLeft--;$('timer').textContent='00:'+String(secondsLeft).padStart(2,'0');if(secondsLeft<=0){clearInterval(roundTimer);if(!answered){$('bpmStatus').textContent='Time is up. No answer submitted.';$('bpmAnswer').disabled=true;$('submitAnswer').disabled=true}}},1000)}
+function newBeat(){stopBeat();targetBpm=Math.floor(Math.random()*101)+80;$('bpmAnswer').value='';$('result').classList.add('hidden');$('bpmStatus').textContent='New beat generated. Listen and guess.'}
+function stopBeat(){if(beatTimer){clearTimeout(beatTimer);beatTimer=null}if(audioContext&&audioContext.state==='running'){audioContext.suspend()}}
+function tone(ctx,when,freq,duration,type='sine',volume=.15){const osc=ctx.createOscillator(),gain=ctx.createGain();osc.type=type;osc.frequency.setValueAtTime(freq,when);gain.gain.setValueAtTime(volume,when);gain.gain.exponentialRampToValueAtTime(.001,when+duration);osc.connect(gain);gain.connect(ctx.destination);osc.start(when);osc.stop(when+duration)}
+function kick(ctx,t){const o=ctx.createOscillator(),g=ctx.createGain();o.type='sine';o.frequency.setValueAtTime(125,t);o.frequency.exponentialRampToValueAtTime(42,t+.13);g.gain.setValueAtTime(.65,t);g.gain.exponentialRampToValueAtTime(.001,t+.16);o.connect(g);g.connect(ctx.destination);o.start(t);o.stop(t+.17)}
+function noise(ctx,t,dur,vol){const n=Math.floor(ctx.sampleRate*dur),b=ctx.createBuffer(1,n,ctx.sampleRate),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=Math.random()*2-1;const s=ctx.createBufferSource(),f=ctx.createBiquadFilter(),g=ctx.createGain();s.buffer=b;f.type='highpass';f.frequency.value=6500;g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);s.connect(f);f.connect(g);g.connect(ctx.destination);s.start(t);s.stop(t+dur)}
+async function playBeat(){const AC=window.AudioContext||window.webkitAudioContext;if(!AC){$('bpmStatus').textContent='Audio is not supported in this browser.';return}if(!audioContext)audioContext=new AC();stopBeat();await audioContext.resume();const ctx=audioContext,step=60/targetBpm,start=ctx.currentTime+.06;let count=0;function schedule(){if(count>=16){beatTimer=null;return}const t=start+count*step;kick(ctx,t);if(count%4===2)tone(ctx,t,180,.11,'triangle',.08);noise(ctx,t,.035,.055);if(count%2===1)noise(ctx,t,.025,.025);count++;beatTimer=setTimeout(schedule,Math.max(0,(t+step-ctx.currentTime-.08)*1000))}schedule()}
+function submit(){if(answered)return;const value=Number($('bpmAnswer').value);if(!Number.isInteger(value)||value<40||value>240){$('bpmStatus').textContent='Enter a whole number between 40 and 240.';return}answered=true;clearInterval(roundTimer);$('bpmAnswer').disabled=true;$('submitAnswer').disabled=true;const diff=Math.abs(value-targetBpm);$('result').classList.remove('hidden');$('result').innerHTML=`<strong>Demo result</strong><br>Your guess: ${value} BPM<br>Actual tempo: ${targetBpm} BPM<br>Difference: ${diff} BPM`; $('bpmStatus').textContent='Answer submitted. Online opponent comparison will be added with multiplayer backend.'}
+$('loginBtn').onclick=()=>discordLogin().catch(e=>$('loginStatus').textContent=e.message);$('topLogout').onclick=logout;$('openBpm').onclick=enterRoom;$('backHome').onclick=()=>show('homeView');$('demoStart').onclick=startRound;$('backRoom').onclick=()=>{stopBeat();clearInterval(roundTimer);show('roomView')};$('playBeat').onclick=()=>playBeat().catch(e=>$('bpmStatus').textContent=e.message);$('stopBeat').onclick=stopBeat;$('newBeat').onclick=newBeat;$('submitAnswer').onclick=submit;
+try{const saved=localStorage.getItem('clash_profile');if(saved){currentUser=JSON.parse(saved);renderUser()}handleCallback().catch(e=>{$('loginStatus').textContent=e.message;show('loginView')})}catch(e){$('loginStatus').textContent='Could not load profile.'}
 </script>
-
 </body>
 </html>
