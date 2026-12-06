@@ -1,1 +1,197 @@
-hello
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Discord Login</title>
+</head>
+<body>
+
+<h2>Discord Login</h2>
+
+<button id="login">Login with Discord</button>
+
+<div id="profile" hidden>
+  <img id="avatar" width="100" height="100">
+  <h2 id="displayName"></h2>
+  <p id="username"></p>
+  <p id="discordId"></p>
+  <button id="logout">Logout</button>
+</div>
+
+<p id="status">Not connected</p>
+
+<script>
+const CLIENT_ID = "1579038705837150332";
+
+const REDIRECT_URI =
+"https://kakobek.github.io/discord/index.html";
+
+const API = "https://discord.com/api/v10";
+
+const $ = id => document.getElementById(id);
+
+function encode(bytes) {
+  return btoa(String.fromCharCode(...bytes))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+}
+
+async function hash(value) {
+  return new Uint8Array(
+    await crypto.subtle.digest(
+      "SHA-256",
+      new TextEncoder().encode(value)
+    )
+  );
+}
+
+async function login() {
+  const verifier = encode(
+    crypto.getRandomValues(new Uint8Array(32))
+  );
+
+  const state = encode(
+    crypto.getRandomValues(new Uint8Array(24))
+  );
+
+  const challenge = encode(await hash(verifier));
+
+  sessionStorage.setItem("discord_verifier", verifier);
+  sessionStorage.setItem("discord_state", state);
+
+  const params = new URLSearchParams({
+    client_id: CLIENT_ID,
+    redirect_uri: REDIRECT_URI,
+    response_type: "code",
+    scope: "identify",
+    code_challenge: challenge,
+    code_challenge_method: "S256",
+    state
+  });
+
+  location.href =
+    "https://discord.com/oauth2/authorize?" + params;
+}
+
+async function callback() {
+  const params = new URLSearchParams(location.search);
+
+  if (params.has("error")) {
+    throw new Error(params.get("error_description") || params.get("error"));
+  }
+
+  const code = params.get("code");
+  if (!code) return;
+
+  if (params.get("state") !==
+      sessionStorage.getItem("discord_state")) {
+    throw new Error("Invalid state");
+  }
+
+  const verifier =
+    sessionStorage.getItem("discord_verifier");
+
+  if (!verifier) throw new Error("Missing verifier");
+
+  $("status").textContent = "Connecting...";
+
+  const tokenResponse = await fetch(API + "/oauth2/token", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded"
+    },
+    body: new URLSearchParams({
+      client_id: CLIENT_ID,
+      grant_type: "authorization_code",
+      code,
+      redirect_uri: REDIRECT_URI,
+      code_verifier: verifier
+    })
+  });
+
+  const token = await tokenResponse.json();
+
+  if (!tokenResponse.ok) {
+    throw new Error(token.error_description || "Token error");
+  }
+
+  const response = await fetch(API + "/users/@me", {
+    headers: {
+      Authorization: "Bearer " + token.access_token
+    }
+  });
+
+  const user = await response.json();
+
+  if (!response.ok) {
+    throw new Error("Could not get user profile");
+  }
+
+  showProfile(user);
+
+  sessionStorage.removeItem("discord_verifier");
+  sessionStorage.removeItem("discord_state");
+
+  history.replaceState({}, "", REDIRECT_URI);
+}
+
+function showProfile(user) {
+  let avatar;
+
+  if (user.avatar) {
+    const extension = user.avatar.startsWith("a_")
+      ? "gif" : "png";
+
+    avatar =
+      `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.${extension}`;
+  } else {
+    const index = Number(
+      (BigInt(user.id) >> 22n) % 6n
+    );
+
+    avatar =
+      `https://cdn.discordapp.com/embed/avatars/${index}.png`;
+  }
+
+  $("avatar").src = avatar;
+  $("avatar").alt = "Discord Avatar";
+
+  $("displayName").textContent =
+    user.global_name || user.username;
+
+  $("username").textContent =
+    "@" + user.username;
+
+  $("discordId").textContent =
+    "ID: " + user.id;
+
+  $("profile").hidden = false;
+  $("login").hidden = true;
+
+  $("status").textContent = "Connected to Discord";
+}
+
+function logout() {
+  $("profile").hidden = true;
+  $("login").hidden = false;
+  $("status").textContent = "Logged out";
+}
+
+$("login").onclick = () => {
+  login().catch(e => {
+    $("status").textContent = e.message;
+  });
+};
+
+$("logout").onclick = logout;
+
+callback().catch(e => {
+  $("status").textContent = "Error: " + e.message;
+});
+</script>
+
+</body>
+</html>
