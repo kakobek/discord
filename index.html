@@ -25,6 +25,11 @@
 </section>
 <section id="homeView" class="view">
  <div class="hero"><div class="eyebrow">MULTIPLAYER CHALLENGES</div><h1>Choose your challenge.</h1><div class="muted">Find an opponent. Play a round. Claim the win.</div></div>
+  <div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:20px">
+   <div><div class="eyebrow">PLAYERS ONLINE</div><div class="muted" style="font-size:12px">Live players connected to CLASH</div></div>
+   <strong id="onlineCount" style="font-size:30px;font-variant-numeric:tabular-nums">—/2</strong>
+  </div>
+  <div id="onlineStatus" class="status" aria-live="polite">Connecting to online service...</div>
  <div class="section-head"><h2>Game library</h2><span class="pill">1 available</span></div>
  <div class="game-list" id="gameList">
   <article class="game"><div class="game-icon">♫</div><div class="game-info"><h3>BPM DEFINED</h3><p>Listen to a short beat and guess its tempo.</p><div style="margin-top:8px"><span class="tag">2 PLAYERS</span></div></div><button id="openBpm">Play</button></article>
@@ -33,36 +38,23 @@
  <div class="empty">The next challenges will appear here.</div>
 </section>
 <section id="roomView" class="view">
- <div class="room-head"><button id="backHome" class="secondary back">←</button><div><div class="eyebrow">BPM DEFINED</div><strong>Find a match</strong></div><div class="top-spacer"></div><span class="pill">1 vs 1</span></div>
- <div class="card">
-  <div class="section-head" style="margin:0 0 10px"><h2>Waiting room</h2><span id="roomCount" class="tag">1 / 2 PLAYERS</span></div>
-  <div class="players">
-   <div class="player"><div class="player-row"><img id="roomAvatar" alt=""><div><strong id="roomName">You</strong><small>Player 1 · Ready</small></div></div></div>
-   <div class="player"><div class="player-row"><div class="placeholder-avatar">?</div><div><strong>Waiting...</strong><small>Player 2 · Empty slot</small></div></div></div>
+  <div class="room-head"><button id="backHome" class="secondary back">←</button><div><div class="eyebrow">BPM DEFINED</div><strong>Online matchmaking</strong></div><div class="top-spacer"></div><span class="pill">1 vs 1</span></div>
+  <div class="card">
+   <h2 style="margin-top:0">Online rooms are not ready yet</h2>
+   <p class="muted">CLASH is connected to Firebase presence. The online room and matchmaking system is the next step.</p>
+   <div id="roomStatus" class="status">No local room or demo is available.</div>
   </div>
-  <div class="notice">Matchmaking preview: this screen is ready for the two-player room system. Live shared rooms need the multiplayer server connection.</div>
-  <button id="demoStart" class="secondary" style="width:100%;margin-top:14px">Preview BPM round (local demo)</button>
-  <div id="roomStatus" class="status">Waiting for another player...</div>
- </div>
 </section>
 <section id="bpmView" class="view">
- <div class="room-head"><button id="backRoom" class="secondary back">←</button><div><div class="eyebrow">BPM DEFINED</div><strong>Tempo challenge</strong></div><div class="top-spacer"></div><span class="timer" id="timer">00:45</span></div>
- <div class="card game-stage">
-  <div class="eyebrow">LISTEN CAREFULLY</div><h2 style="margin:7px 0">What is the BPM?</h2>
-  <p class="muted" style="margin:0">Play the generated beat as many times as you need.</p>
-  <div class="bpm-number">? <span style="font-size:17px;color:var(--muted);letter-spacing:0">BPM</span></div>
-  <div class="audio-actions"><button id="playBeat">▶ Play beat</button><button id="stopBeat" class="secondary">Stop</button><button id="newBeat" class="quiet">New beat</button></div>
-  <div class="answer-row"><input id="bpmAnswer" type="number" inputmode="numeric" min="40" max="240" placeholder="Enter BPM (40–240)"><button id="submitAnswer">Submit</button></div>
-  <div id="bpmStatus" class="status">Demo round · 45 seconds</div>
-  <div id="result" class="notice hidden"></div>
- </div>
- <div class="notice">Local demo: your answer is checked on this device. In the online version, both players will submit privately and results will appear when both have answered or the timer ends.</div>
+  <div class="room-head"><button id="backRoom" class="secondary back">←</button><div><div class="eyebrow">BPM DEFINED</div><strong>Online match</strong></div></div>
+  <div class="card"><p class="muted">Online matches will appear here when the shared room system is enabled.</p></div>
 </section>
 </main>
 <div class="footer-note">CLASH · Early access prototype</div>
 </div>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
 <script>
 const firebaseConfig = {
   apiKey: "AIzaSyDJk01npYp2tO88202hlsxLg4a7GP0ZedQ",
@@ -77,24 +69,100 @@ const firebaseConfig = {
 
 firebase.initializeApp(firebaseConfig);
 const firebaseAuth = firebase.auth();
+const firebaseDb = firebase.database();
 
-async function ensureFirebaseSession() {
+let currentUser = null;
+let presenceRef = null;
+let onlineListener = null;
+
+function setOnlineStatus(message) {
+  const el = document.getElementById("onlineStatus");
+  if (el) el.textContent = message;
+}
+
+function watchOnlinePlayers() {
+  const countEl = document.getElementById("onlineCount");
+  const presenceRoot = firebaseDb.ref("CLASH/presence");
+  if (onlineListener) presenceRoot.off("value", onlineListener);
+  onlineListener = snapshot => {
+    const count = snapshot.exists() ? Object.keys(snapshot.val() || {}).length : 0;
+    // The display represents the two-player match capacity. The database still
+    // tracks every connected player; values above two are shown as 2/2+.
+    countEl.textContent = count > 2 ? "2/2+" : count + "/2";
+  };
+  presenceRoot.on("value", onlineListener, error => {
+    setOnlineStatus("Cannot read online players: " + error.message);
+  });
+}
+
+async function publishPresence(user) {
+  const firebaseUser = firebaseAuth.currentUser;
+  if (!firebaseUser) throw new Error("Firebase session is not ready.");
+  const uid = firebaseUser.uid;
+  window.clashFirebaseUid = uid;
+
+  const profile = {
+    discordId: user.id,
+    username: user.username,
+    displayName: user.global_name || user.username,
+    avatar: user.avatar,
+    updatedAt: firebase.database.ServerValue.TIMESTAMP
+  };
+
+  // Keep the Discord profile in Firebase so it can be restored after refresh.
+  await firebaseDb.ref("CLASH/profiles/" + uid).set(profile);
+
+  const connectedRef = firebaseDb.ref(".info/connected");
+  connectedRef.on("value", async snap => {
+    if (snap.val() !== true) return;
+    presenceRef = firebaseDb.ref("CLASH/presence/" + uid);
+    await presenceRef.onDisconnect().remove();
+    await presenceRef.set({
+      discordId: profile.discordId,
+      username: profile.username,
+      displayName: profile.displayName,
+      avatar: profile.avatar,
+      connectedAt: firebase.database.ServerValue.TIMESTAMP
+    });
+    setOnlineStatus("Connected · Your player status is online.");
+  });
+}
+
+async function restoreFirebasePlayer(firebaseUser) {
+  window.clashFirebaseUid = firebaseUser.uid;
+  const profileSnap = await firebaseDb.ref("CLASH/profiles/" + firebaseUser.uid).once("value");
+  if (!profileSnap.exists()) {
+    setOnlineStatus("Firebase is ready. Sign in with Discord to publish your player profile.");
+    return;
+  }
+  const profile = profileSnap.val();
+  currentUser = {
+    id: profile.discordId,
+    username: profile.username,
+    global_name: profile.displayName,
+    avatar: profile.avatar
+  };
+  renderUser();
+  await publishPresence(currentUser);
+}
+
+async function ensureFirebaseSession(user) {
   try {
     let credential = firebaseAuth.currentUser;
     if (!credential) {
       const result = await firebaseAuth.signInAnonymously();
       credential = result.user;
     }
-    window.clashFirebaseUid = credential.uid;
-    const status = document.getElementById("firebaseStatus");
-    if (status) status.textContent = "Firebase connected · Player session ready.";
+    if (user) await publishPresence(user);
+    else await restoreFirebasePlayer(credential);
     return credential;
   } catch (error) {
-    const status = document.getElementById("firebaseStatus");
-    if (status) status.textContent = "Firebase connection failed: " + error.message;
+    setOnlineStatus("Firebase connection failed: " + error.message);
     throw error;
   }
 }
+
+watchOnlinePlayers();
 
 // Add the same Discord Client ID used by your working login page.
 const CLIENT_ID = "1579038705837150332";
@@ -106,22 +174,34 @@ function show(view){document.querySelectorAll('.view').forEach(v=>v.classList.re
 function b64(bytes){return btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
 async function sha(value){return new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value)))}
 function avatarUrl(user){if(user.avatar){const ext=user.avatar.startsWith('a_')?'gif':'png';return `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.${ext}?size=128`}return `https://cdn.discordapp.com/embed/avatars/${Number((BigInt(user.id)>>22n)%6n)}.png`}
-function setUser(user){currentUser={id:user.id,username:user.username,global_name:user.global_name||user.username,avatar:avatarUrl(user)};localStorage.setItem('clash_profile',JSON.stringify(currentUser));renderUser();ensureFirebaseSession().catch(()=>{});}
+function setUser(user){currentUser={id:user.id,username:user.username,global_name:user.global_name||user.username,avatar:avatarUrl(user)};renderUser();ensureFirebaseSession(currentUser).catch(e=>setOnlineStatus(e.message));}
 function renderUser(){if(!currentUser)return;$('profileMini').classList.remove('hidden');$('topLogout').classList.remove('hidden');$('miniAvatar').src=currentUser.avatar;$('miniName').textContent=currentUser.global_name;$('roomAvatar').src=currentUser.avatar;$('roomName').textContent=currentUser.global_name;show('homeView')}
 async function discordLogin(){if(CLIENT_ID.includes('PUT_')){throw new Error('Add your Discord Client ID in the HTML first.')}const verifier=b64(crypto.getRandomValues(new Uint8Array(32)));const state=b64(crypto.getRandomValues(new Uint8Array(24)));sessionStorage.setItem('clash_verifier',verifier);sessionStorage.setItem('clash_state',state);const challenge=b64(await sha(verifier));const p=new URLSearchParams({client_id:CLIENT_ID,redirect_uri:REDIRECT_URI,response_type:'code',scope:'identify',code_challenge:challenge,code_challenge_method:'S256',state});location.href='https://discord.com/oauth2/authorize?'+p}
 async function handleCallback(){const p=new URLSearchParams(location.search);if(p.has('error'))throw new Error(p.get('error_description')||p.get('error'));const code=p.get('code');if(!code)return;const state=p.get('state'),saved=sessionStorage.getItem('clash_state'),verifier=sessionStorage.getItem('clash_verifier');if(!state||state!==saved||!verifier)throw new Error('Authorization state check failed. Please try again.');const r=await fetch(API+'/oauth2/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:CLIENT_ID,grant_type:'authorization_code',code,redirect_uri:REDIRECT_URI,code_verifier:verifier})});const token=await r.json();if(!r.ok)throw new Error(token.error_description||'Discord token error');accessToken=token.access_token;const u=await fetch(API+'/users/@me',{headers:{Authorization:'Bearer '+accessToken}});const user=await u.json();if(!u.ok)throw new Error('Could not retrieve Discord profile');setUser(user);sessionStorage.removeItem('clash_verifier');sessionStorage.removeItem('clash_state');history.replaceState({},'',REDIRECT_URI)}
 function logout(){currentUser=null;accessToken=null;localStorage.removeItem('clash_profile');$('profileMini').classList.add('hidden');$('topLogout').classList.add('hidden');show('loginView')}
-function enterRoom(){show('roomView');$('roomStatus').textContent='Waiting for another player...'}
-function startRound(){show('bpmView');newBeat();answered=false;secondsLeft=45;$('timer').textContent='00:45';$('bpmAnswer').disabled=false;$('submitAnswer').disabled=false;$('result').classList.add('hidden');$('bpmStatus').textContent='Local demo round · 45 seconds';clearInterval(roundTimer);roundTimer=setInterval(()=>{secondsLeft--;$('timer').textContent='00:'+String(secondsLeft).padStart(2,'0');if(secondsLeft<=0){clearInterval(roundTimer);if(!answered){$('bpmStatus').textContent='Time is up. No answer submitted.';$('bpmAnswer').disabled=true;$('submitAnswer').disabled=true}}},1000)}
-function newBeat(){stopBeat();targetBpm=Math.floor(Math.random()*101)+80;$('bpmAnswer').value='';$('result').classList.add('hidden');$('bpmStatus').textContent='New beat generated. Listen and guess.'}
-function stopBeat(){if(beatTimer){clearTimeout(beatTimer);beatTimer=null}if(audioContext&&audioContext.state==='running'){audioContext.suspend()}}
-function tone(ctx,when,freq,duration,type='sine',volume=.15){const osc=ctx.createOscillator(),gain=ctx.createGain();osc.type=type;osc.frequency.setValueAtTime(freq,when);gain.gain.setValueAtTime(volume,when);gain.gain.exponentialRampToValueAtTime(.001,when+duration);osc.connect(gain);gain.connect(ctx.destination);osc.start(when);osc.stop(when+duration)}
-function kick(ctx,t){const o=ctx.createOscillator(),g=ctx.createGain();o.type='sine';o.frequency.setValueAtTime(125,t);o.frequency.exponentialRampToValueAtTime(42,t+.13);g.gain.setValueAtTime(.65,t);g.gain.exponentialRampToValueAtTime(.001,t+.16);o.connect(g);g.connect(ctx.destination);o.start(t);o.stop(t+.17)}
-function noise(ctx,t,dur,vol){const n=Math.floor(ctx.sampleRate*dur),b=ctx.createBuffer(1,n,ctx.sampleRate),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=Math.random()*2-1;const s=ctx.createBufferSource(),f=ctx.createBiquadFilter(),g=ctx.createGain();s.buffer=b;f.type='highpass';f.frequency.value=6500;g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);s.connect(f);f.connect(g);g.connect(ctx.destination);s.start(t);s.stop(t+dur)}
-async function playBeat(){const AC=window.AudioContext||window.webkitAudioContext;if(!AC){$('bpmStatus').textContent='Audio is not supported in this browser.';return}if(!audioContext)audioContext=new AC();stopBeat();await audioContext.resume();const ctx=audioContext,step=60/targetBpm,start=ctx.currentTime+.06;let count=0;function schedule(){if(count>=16){beatTimer=null;return}const t=start+count*step;kick(ctx,t);if(count%4===2)tone(ctx,t,180,.11,'triangle',.08);noise(ctx,t,.035,.055);if(count%2===1)noise(ctx,t,.025,.025);count++;beatTimer=setTimeout(schedule,Math.max(0,(t+step-ctx.currentTime-.08)*1000))}schedule()}
-function submit(){if(answered)return;const value=Number($('bpmAnswer').value);if(!Number.isInteger(value)||value<40||value>240){$('bpmStatus').textContent='Enter a whole number between 40 and 240.';return}answered=true;clearInterval(roundTimer);$('bpmAnswer').disabled=true;$('submitAnswer').disabled=true;const diff=Math.abs(value-targetBpm);$('result').classList.remove('hidden');$('result').innerHTML=`<strong>Demo result</strong><br>Your guess: ${value} BPM<br>Actual tempo: ${targetBpm} BPM<br>Difference: ${diff} BPM`; $('bpmStatus').textContent='Answer submitted. Online opponent comparison will be added with multiplayer backend.'}
-$('loginBtn').onclick=()=>discordLogin().catch(e=>$('loginStatus').textContent=e.message);$('topLogout').onclick=logout;$('openBpm').onclick=enterRoom;$('backHome').onclick=()=>show('homeView');$('demoStart').onclick=startRound;$('backRoom').onclick=()=>{stopBeat();clearInterval(roundTimer);show('roomView')};$('playBeat').onclick=()=>playBeat().catch(e=>$('bpmStatus').textContent=e.message);$('stopBeat').onclick=stopBeat;$('newBeat').onclick=newBeat;$('submitAnswer').onclick=submit;
-try{const saved=localStorage.getItem('clash_profile');if(saved){currentUser=JSON.parse(saved);renderUser();ensureFirebaseSession().catch(()=>{});}handleCallback().catch(e=>{$('loginStatus').textContent=e.message;show('loginView')})}catch(e){$('loginStatus').textContent='Could not load profile.'}
+function enterRoom(){show('roomView');$('roomStatus').textContent='Online matchmaking is not enabled yet.'}
+$('loginBtn').onclick=()=>discordLogin().catch(e=>$('loginStatus').textContent=e.message);
+$('topLogout').onclick=async()=>{
+  try {
+    if (presenceRef) await presenceRef.remove();
+    await firebaseAuth.signOut();
+  } catch (e) {}
+  currentUser=null;
+  $('profileMini').classList.add('hidden');
+  $('topLogout').classList.add('hidden');
+  show('loginView');
+};
+$('openBpm').onclick=enterRoom;
+$('backHome').onclick=()=>show('homeView');
+$('backRoom').onclick=()=>show('roomView');
+
+firebaseAuth.onAuthStateChanged(user=>{
+  if (user) ensureFirebaseSession().catch(e=>setOnlineStatus(e.message));
+});
+handleCallback().catch(e=>{
+  $('loginStatus').textContent=e.message;
+  show('loginView');
+});
 </script>
 </body>
 </html>
