@@ -61,7 +61,41 @@
 </main>
 <div class="footer-note">CLASH · Early access prototype</div>
 </div>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script>
+const firebaseConfig = {
+  apiKey: "AIzaSyDJk01npYp2tO88202hlsxLg4a7GP0ZedQ",
+  authDomain: "iraq-points.firebaseapp.com",
+  databaseURL: "https://iraq-points-default-rtdb.firebaseio.com",
+  projectId: "iraq-points",
+  storageBucket: "iraq-points.firebasestorage.app",
+  messagingSenderId: "948734716942",
+  appId: "1:948734716942:web:fca29633d33478760b605f",
+  measurementId: "G-Z08RPY5LP3"
+};
+
+firebase.initializeApp(firebaseConfig);
+const firebaseAuth = firebase.auth();
+
+async function ensureFirebaseSession() {
+  try {
+    let credential = firebaseAuth.currentUser;
+    if (!credential) {
+      const result = await firebaseAuth.signInAnonymously();
+      credential = result.user;
+    }
+    window.clashFirebaseUid = credential.uid;
+    const status = document.getElementById("firebaseStatus");
+    if (status) status.textContent = "Firebase connected · Player session ready.";
+    return credential;
+  } catch (error) {
+    const status = document.getElementById("firebaseStatus");
+    if (status) status.textContent = "Firebase connection failed: " + error.message;
+    throw error;
+  }
+}
+
 // Add the same Discord Client ID used by your working login page.
 const CLIENT_ID = "1579038705837150332";
 const REDIRECT_URI = location.origin + location.pathname;
@@ -72,7 +106,7 @@ function show(view){document.querySelectorAll('.view').forEach(v=>v.classList.re
 function b64(bytes){return btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
 async function sha(value){return new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value)))}
 function avatarUrl(user){if(user.avatar){const ext=user.avatar.startsWith('a_')?'gif':'png';return `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.${ext}?size=128`}return `https://cdn.discordapp.com/embed/avatars/${Number((BigInt(user.id)>>22n)%6n)}.png`}
-function setUser(user){currentUser={id:user.id,username:user.username,global_name:user.global_name||user.username,avatar:avatarUrl(user)};localStorage.setItem('clash_profile',JSON.stringify(currentUser));renderUser()}
+function setUser(user){currentUser={id:user.id,username:user.username,global_name:user.global_name||user.username,avatar:avatarUrl(user)};localStorage.setItem('clash_profile',JSON.stringify(currentUser));renderUser();ensureFirebaseSession().catch(()=>{});}
 function renderUser(){if(!currentUser)return;$('profileMini').classList.remove('hidden');$('topLogout').classList.remove('hidden');$('miniAvatar').src=currentUser.avatar;$('miniName').textContent=currentUser.global_name;$('roomAvatar').src=currentUser.avatar;$('roomName').textContent=currentUser.global_name;show('homeView')}
 async function discordLogin(){if(CLIENT_ID.includes('PUT_')){throw new Error('Add your Discord Client ID in the HTML first.')}const verifier=b64(crypto.getRandomValues(new Uint8Array(32)));const state=b64(crypto.getRandomValues(new Uint8Array(24)));sessionStorage.setItem('clash_verifier',verifier);sessionStorage.setItem('clash_state',state);const challenge=b64(await sha(verifier));const p=new URLSearchParams({client_id:CLIENT_ID,redirect_uri:REDIRECT_URI,response_type:'code',scope:'identify',code_challenge:challenge,code_challenge_method:'S256',state});location.href='https://discord.com/oauth2/authorize?'+p}
 async function handleCallback(){const p=new URLSearchParams(location.search);if(p.has('error'))throw new Error(p.get('error_description')||p.get('error'));const code=p.get('code');if(!code)return;const state=p.get('state'),saved=sessionStorage.getItem('clash_state'),verifier=sessionStorage.getItem('clash_verifier');if(!state||state!==saved||!verifier)throw new Error('Authorization state check failed. Please try again.');const r=await fetch(API+'/oauth2/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:CLIENT_ID,grant_type:'authorization_code',code,redirect_uri:REDIRECT_URI,code_verifier:verifier})});const token=await r.json();if(!r.ok)throw new Error(token.error_description||'Discord token error');accessToken=token.access_token;const u=await fetch(API+'/users/@me',{headers:{Authorization:'Bearer '+accessToken}});const user=await u.json();if(!u.ok)throw new Error('Could not retrieve Discord profile');setUser(user);sessionStorage.removeItem('clash_verifier');sessionStorage.removeItem('clash_state');history.replaceState({},'',REDIRECT_URI)}
@@ -87,7 +121,7 @@ function noise(ctx,t,dur,vol){const n=Math.floor(ctx.sampleRate*dur),b=ctx.creat
 async function playBeat(){const AC=window.AudioContext||window.webkitAudioContext;if(!AC){$('bpmStatus').textContent='Audio is not supported in this browser.';return}if(!audioContext)audioContext=new AC();stopBeat();await audioContext.resume();const ctx=audioContext,step=60/targetBpm,start=ctx.currentTime+.06;let count=0;function schedule(){if(count>=16){beatTimer=null;return}const t=start+count*step;kick(ctx,t);if(count%4===2)tone(ctx,t,180,.11,'triangle',.08);noise(ctx,t,.035,.055);if(count%2===1)noise(ctx,t,.025,.025);count++;beatTimer=setTimeout(schedule,Math.max(0,(t+step-ctx.currentTime-.08)*1000))}schedule()}
 function submit(){if(answered)return;const value=Number($('bpmAnswer').value);if(!Number.isInteger(value)||value<40||value>240){$('bpmStatus').textContent='Enter a whole number between 40 and 240.';return}answered=true;clearInterval(roundTimer);$('bpmAnswer').disabled=true;$('submitAnswer').disabled=true;const diff=Math.abs(value-targetBpm);$('result').classList.remove('hidden');$('result').innerHTML=`<strong>Demo result</strong><br>Your guess: ${value} BPM<br>Actual tempo: ${targetBpm} BPM<br>Difference: ${diff} BPM`; $('bpmStatus').textContent='Answer submitted. Online opponent comparison will be added with multiplayer backend.'}
 $('loginBtn').onclick=()=>discordLogin().catch(e=>$('loginStatus').textContent=e.message);$('topLogout').onclick=logout;$('openBpm').onclick=enterRoom;$('backHome').onclick=()=>show('homeView');$('demoStart').onclick=startRound;$('backRoom').onclick=()=>{stopBeat();clearInterval(roundTimer);show('roomView')};$('playBeat').onclick=()=>playBeat().catch(e=>$('bpmStatus').textContent=e.message);$('stopBeat').onclick=stopBeat;$('newBeat').onclick=newBeat;$('submitAnswer').onclick=submit;
-try{const saved=localStorage.getItem('clash_profile');if(saved){currentUser=JSON.parse(saved);renderUser()}handleCallback().catch(e=>{$('loginStatus').textContent=e.message;show('loginView')})}catch(e){$('loginStatus').textContent='Could not load profile.'}
+try{const saved=localStorage.getItem('clash_profile');if(saved){currentUser=JSON.parse(saved);renderUser();ensureFirebaseSession().catch(()=>{});}handleCallback().catch(e=>{$('loginStatus').textContent=e.message;show('loginView')})}catch(e){$('loginStatus').textContent='Could not load profile.'}
 </script>
 </body>
 </html>
