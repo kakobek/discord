@@ -18,7 +18,7 @@
  <div class="login-wrap card">
   <div class="eyebrow">PLAYER IDENTITY</div><h1>Enter the arena.</h1>
   <p class="muted">Connect your Discord account to use your profile in CLASH.</p>
-  <button id="loginBtn" class="discord-button">Continue with Discord</button>
+  <button id="loginBtn" type="button" class="discord-button">Continue with Discord</button>
   <div class="privacy"><strong>Your privacy matters.</strong><br>Don't worry — CLASH will only use your Discord profile picture, display name, username and user ID to identify you in the app. We don't request access to your messages, friends or other private account information.</div>
   <div id="loginStatus" class="status"></div>
  </div>
@@ -67,9 +67,22 @@ const firebaseConfig = {
   measurementId: "G-Z08RPY5LP3"
 };
 
-firebase.initializeApp(firebaseConfig);
-const firebaseAuth = firebase.auth();
-const firebaseDb = firebase.database();
+// Firebase is optional for starting Discord OAuth. If Firebase fails to load,
+// the Discord button must still work and report the Firebase issue separately.
+let firebaseAuth = null;
+let firebaseDb = null;
+let firebaseInitError = null;
+try {
+  if (!window.firebase || !firebase.auth || !firebase.database) {
+    throw new Error("Firebase SDK did not load. Check your internet connection or CDN access.");
+  }
+  firebase.initializeApp(firebaseConfig);
+  firebaseAuth = firebase.auth();
+  firebaseDb = firebase.database();
+} catch (error) {
+  firebaseInitError = error;
+  console.error("CLASH Firebase initialization failed:", error);
+}
 
 let currentUser = null;
 let presenceRef = null;
@@ -81,6 +94,10 @@ function setOnlineStatus(message) {
 }
 
 function watchOnlinePlayers() {
+  if (!firebaseDb) {
+    setOnlineStatus("Online counter unavailable: " + (firebaseInitError?.message || "Firebase is not ready."));
+    return;
+  }
   const countEl = document.getElementById("onlineCount");
   const presenceRoot = firebaseDb.ref("CLASH/presence");
   if (onlineListener) presenceRoot.off("value", onlineListener);
@@ -148,6 +165,9 @@ async function restoreFirebasePlayer(firebaseUser) {
 
 async function ensureFirebaseSession(user) {
   try {
+    if (!firebaseAuth || !firebaseDb) {
+      throw new Error("Discord sign-in worked, but Firebase did not load. Refresh the page to retry online services.");
+    }
     let credential = firebaseAuth.currentUser;
     if (!credential) {
       const result = await firebaseAuth.signInAnonymously();
@@ -162,25 +182,44 @@ async function ensureFirebaseSession(user) {
   }
 }
 
-watchOnlinePlayers();
+if (firebaseDb) watchOnlinePlayers();
 
 // Add the same Discord Client ID used by your working login page.
 const CLIENT_ID = "1579038705837150332";
 const REDIRECT_URI = location.origin + location.pathname;
 const API = "https://discord.com/api/v10";
-let currentUser = null, accessToken = null, audioContext = null, beatTimer = null, roundTimer = null, targetBpm = 0, secondsLeft = 45, answered = false;
+let accessToken = null;
 const $ = id => document.getElementById(id);
 function show(view){document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));$(view).classList.add('active')}
 function b64(bytes){return btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
 async function sha(value){return new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value)))}
 function avatarUrl(user){if(user.avatar){const ext=user.avatar.startsWith('a_')?'gif':'png';return `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.${ext}?size=128`}return `https://cdn.discordapp.com/embed/avatars/${Number((BigInt(user.id)>>22n)%6n)}.png`}
 function setUser(user){currentUser={id:user.id,username:user.username,global_name:user.global_name||user.username,avatar:avatarUrl(user)};renderUser();ensureFirebaseSession(currentUser).catch(e=>setOnlineStatus(e.message));}
-function renderUser(){if(!currentUser)return;$('profileMini').classList.remove('hidden');$('topLogout').classList.remove('hidden');$('miniAvatar').src=currentUser.avatar;$('miniName').textContent=currentUser.global_name;$('roomAvatar').src=currentUser.avatar;$('roomName').textContent=currentUser.global_name;show('homeView')}
+function renderUser(){
+  if(!currentUser)return;
+  $('profileMini').classList.remove('hidden');
+  $('topLogout').classList.remove('hidden');
+  $('miniAvatar').src=currentUser.avatar;
+  $('miniName').textContent=currentUser.global_name;
+  show('homeView');
+}
 async function discordLogin(){if(CLIENT_ID.includes('PUT_')){throw new Error('Add your Discord Client ID in the HTML first.')}const verifier=b64(crypto.getRandomValues(new Uint8Array(32)));const state=b64(crypto.getRandomValues(new Uint8Array(24)));sessionStorage.setItem('clash_verifier',verifier);sessionStorage.setItem('clash_state',state);const challenge=b64(await sha(verifier));const p=new URLSearchParams({client_id:CLIENT_ID,redirect_uri:REDIRECT_URI,response_type:'code',scope:'identify',code_challenge:challenge,code_challenge_method:'S256',state});location.href='https://discord.com/oauth2/authorize?'+p}
 async function handleCallback(){const p=new URLSearchParams(location.search);if(p.has('error'))throw new Error(p.get('error_description')||p.get('error'));const code=p.get('code');if(!code)return;const state=p.get('state'),saved=sessionStorage.getItem('clash_state'),verifier=sessionStorage.getItem('clash_verifier');if(!state||state!==saved||!verifier)throw new Error('Authorization state check failed. Please try again.');const r=await fetch(API+'/oauth2/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:CLIENT_ID,grant_type:'authorization_code',code,redirect_uri:REDIRECT_URI,code_verifier:verifier})});const token=await r.json();if(!r.ok)throw new Error(token.error_description||'Discord token error');accessToken=token.access_token;const u=await fetch(API+'/users/@me',{headers:{Authorization:'Bearer '+accessToken}});const user=await u.json();if(!u.ok)throw new Error('Could not retrieve Discord profile');setUser(user);sessionStorage.removeItem('clash_verifier');sessionStorage.removeItem('clash_state');history.replaceState({},'',REDIRECT_URI)}
-function logout(){currentUser=null;accessToken=null;localStorage.removeItem('clash_profile');$('profileMini').classList.add('hidden');$('topLogout').classList.add('hidden');show('loginView')}
+function logout(){currentUser=null;accessToken=null;$('profileMini').classList.add('hidden');$('topLogout').classList.add('hidden');show('loginView')}
 function enterRoom(){show('roomView');$('roomStatus').textContent='Online matchmaking is not enabled yet.'}
-$('loginBtn').onclick=()=>discordLogin().catch(e=>$('loginStatus').textContent=e.message);
+$('loginBtn').addEventListener('click', async () => {
+  const status = $('loginStatus');
+  const button = $('loginBtn');
+  status.textContent = "Opening Discord authorization...";
+  button.disabled = true;
+  try {
+    await discordLogin();
+  } catch (e) {
+    console.error("Discord login could not start:", e);
+    status.textContent = "Could not open Discord: " + (e.message || String(e));
+    button.disabled = false;
+  }
+});
 $('topLogout').onclick=async()=>{
   try {
     if (presenceRef) await presenceRef.remove();
@@ -195,9 +234,11 @@ $('openBpm').onclick=enterRoom;
 $('backHome').onclick=()=>show('homeView');
 $('backRoom').onclick=()=>show('roomView');
 
-firebaseAuth.onAuthStateChanged(user=>{
-  if (user) ensureFirebaseSession().catch(e=>setOnlineStatus(e.message));
-});
+if (firebaseAuth) {
+  firebaseAuth.onAuthStateChanged(user=>{
+    if (user) ensureFirebaseSession().catch(e=>setOnlineStatus(e.message));
+  });
+}
 handleCallback().catch(e=>{
   $('loginStatus').textContent=e.message;
   show('loginView');
